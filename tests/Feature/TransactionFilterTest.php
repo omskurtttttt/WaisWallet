@@ -157,3 +157,71 @@ test('user can sort transactions by Date, Amount, and Name', function () {
         ->where('transactions.data.2.title', 'Banana')
     );
 });
+
+test('date range filter includes full end-of-day timestamps and handles single bounds', function () {
+    $user = User::factory()->create();
+    $category = Category::factory()->create(['user_id' => $user->id, 'type' => 'expense']);
+
+    Transaction::factory()->create([
+        'user_id' => $user->id,
+        'category_id' => $category->id,
+        'title' => 'Early Yesterday',
+        'transaction_date' => Carbon::yesterday()->startOfDay(),
+    ]);
+
+    Transaction::factory()->create([
+        'user_id' => $user->id,
+        'category_id' => $category->id,
+        'title' => 'Late Today',
+        'transaction_date' => Carbon::today()->setTime(23, 59, 59),
+    ]);
+
+    Transaction::factory()->create([
+        'user_id' => $user->id,
+        'category_id' => $category->id,
+        'title' => 'Early Tomorrow',
+        'transaction_date' => Carbon::tomorrow()->startOfDay(),
+    ]);
+
+    // Closed range includes 23:59:59 on date_to
+    $this->actingAs($user)
+        ->get(route('transactions.index', [
+            'date_from' => Carbon::today()->format('Y-m-d'),
+            'date_to' => Carbon::today()->format('Y-m-d'),
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('transactions.data', 1)
+            ->where('transactions.data.0.title', 'Late Today')
+        );
+
+    // date_from only
+    $this->actingAs($user)
+        ->get(route('transactions.index', [
+            'date_from' => Carbon::today()->format('Y-m-d'),
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('transactions.data', 2)
+        );
+
+    // date_to only
+    $this->actingAs($user)
+        ->get(route('transactions.index', [
+            'date_to' => Carbon::today()->format('Y-m-d'),
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('transactions.data', 2)
+        );
+
+    // Malformed date does not 500
+    $this->actingAs($user)
+        ->get(route('transactions.index', [
+            'date_from' => 'not-a-valid-date',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('transactions.data', 3)
+        );
+});

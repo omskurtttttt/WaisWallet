@@ -180,3 +180,76 @@ test('user cannot delete another user\'s transaction', function () {
         'deleted_at' => null,
     ]);
 });
+
+test('user can bulk delete their transactions', function () {
+    $user = User::factory()->create();
+    $category = Category::factory()->create(['user_id' => $user->id, 'type' => 'expense']);
+    $card = Card::factory()->create(['user_id' => $user->id]);
+
+    $tx1 = Transaction::factory()->create([
+        'user_id' => $user->id,
+        'category_id' => $category->id,
+        'card_id' => $card->id,
+    ]);
+    $tx2 = Transaction::factory()->create([
+        'user_id' => $user->id,
+        'category_id' => $category->id,
+        'card_id' => $card->id,
+    ]);
+    $txKeep = Transaction::factory()->create([
+        'user_id' => $user->id,
+        'category_id' => $category->id,
+        'card_id' => $card->id,
+    ]);
+
+    $response = $this->actingAs($user)
+        ->delete(route('transactions.bulk-destroy'), [
+            'ids' => [$tx1->id, $tx2->id],
+        ]);
+
+    $response->assertRedirect();
+    $response->assertSessionHasNoErrors();
+    $this->assertSoftDeleted('transactions', ['id' => $tx1->id]);
+    $this->assertSoftDeleted('transactions', ['id' => $tx2->id]);
+    $this->assertDatabaseHas('transactions', [
+        'id' => $txKeep->id,
+        'deleted_at' => null,
+    ]);
+});
+
+test('user cannot bulk delete another user\'s transactions', function () {
+    $user1 = User::factory()->create();
+    $user2 = User::factory()->create();
+    $category1 = Category::factory()->create(['user_id' => $user1->id, 'type' => 'expense']);
+    $category2 = Category::factory()->create(['user_id' => $user2->id, 'type' => 'expense']);
+
+    $txOwned = Transaction::factory()->create([
+        'user_id' => $user1->id,
+        'category_id' => $category1->id,
+    ]);
+    $txOther = Transaction::factory()->create([
+        'user_id' => $user2->id,
+        'category_id' => $category2->id,
+    ]);
+
+    $response = $this->actingAs($user1)
+        ->delete(route('transactions.bulk-destroy'), [
+            'ids' => [$txOwned->id, $txOther->id],
+        ]);
+
+    $response->assertSessionHasErrors('ids.1');
+    $this->assertDatabaseHas('transactions', ['id' => $txOwned->id, 'deleted_at' => null]);
+    $this->assertDatabaseHas('transactions', ['id' => $txOther->id, 'deleted_at' => null]);
+});
+
+test('bulk delete validates non-empty array and valid uuids', function () {
+    $user = User::factory()->create();
+
+    $emptyResponse = $this->actingAs($user)
+        ->delete(route('transactions.bulk-destroy'), ['ids' => []]);
+    $emptyResponse->assertSessionHasErrors('ids');
+
+    $invalidUuidResponse = $this->actingAs($user)
+        ->delete(route('transactions.bulk-destroy'), ['ids' => ['not-a-uuid']]);
+    $invalidUuidResponse->assertSessionHasErrors('ids.0');
+});

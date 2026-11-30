@@ -8,6 +8,7 @@ const { debounce } = useDebounce();
 import AddTransactionModal from './Partials/AddTransactionModal.vue';
 import ManageCategoriesModal from './Partials/ManageCategoriesModal.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
+import Checkbox from '@/Components/Checkbox.vue';
 import { useCurrency } from '@/Composables/useCurrency';
 import { useIcons } from '@/Composables/useIcons';
 import CustomSelect from '@/Components/CustomSelect.vue';
@@ -87,6 +88,37 @@ const clearDateRange = () => {
 
 const showDeleteConfirm = ref(false);
 const transactionToDelete = ref(null);
+const selectedIds = ref([]);
+const showBulkDeleteConfirm = ref(false);
+const isBulkDeleting = ref(false);
+
+const currentPageIds = computed(() => (props.transactions?.data || []).map(tx => tx.id));
+
+const allSelected = computed(() => {
+    return currentPageIds.value.length > 0 && currentPageIds.value.every(id => selectedIds.value.includes(id));
+});
+
+const isIndeterminate = computed(() => {
+    const selectedOnPage = currentPageIds.value.filter(id => selectedIds.value.includes(id)).length;
+    return selectedOnPage > 0 && selectedOnPage < currentPageIds.value.length;
+});
+
+const toggleSelectAll = () => {
+    if (allSelected.value) {
+        selectedIds.value = selectedIds.value.filter(id => !currentPageIds.value.includes(id));
+    } else {
+        selectedIds.value = Array.from(new Set([...selectedIds.value, ...currentPageIds.value]));
+    }
+};
+
+const clearSelection = () => {
+    selectedIds.value = [];
+};
+
+watch(() => props.transactions?.data, (rows) => {
+    const visibleIds = new Set((rows || []).map(tx => tx.id));
+    selectedIds.value = selectedIds.value.filter(id => visibleIds.has(id));
+});
 
 const confirmDeleteTransaction = (id) => {
     transactionToDelete.value = id;
@@ -107,6 +139,36 @@ const deleteTransaction = () => {
             }
         });
     }
+};
+
+const confirmBulkDelete = () => {
+    if (selectedIds.value.length > 0) {
+        showBulkDeleteConfirm.value = true;
+    }
+};
+
+const bulkDeleteTransactions = () => {
+    if (selectedIds.value.length === 0 || isBulkDeleting.value) {
+        return;
+    }
+
+    isBulkDeleting.value = true;
+    router.delete(route('transactions.bulk-destroy'), {
+        data: { ids: selectedIds.value },
+        preserveScroll: true,
+        onSuccess: () => {
+            selectedIds.value = [];
+            showBulkDeleteConfirm.value = false;
+        },
+        onError: (errors) => {
+            console.error(errors);
+            showBulkDeleteConfirm.value = false;
+            alert('Failed to delete selected transactions. Please try again.');
+        },
+        onFinish: () => {
+            isBulkDeleting.value = false;
+        },
+    });
 };
 
 const typeOptions = [
@@ -238,12 +300,57 @@ const categoryOptions = computed(() => {
                 </div>
             </div>
 
+            <!-- Bulk Action Bar -->
+            <div
+                v-if="selectedIds.length > 0"
+                class="glass-card px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-primary/30 bg-primary/5 animate-fade-in"
+            >
+                <div class="flex items-center gap-3">
+                    <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">
+                        {{ selectedIds.length }}
+                    </span>
+                    <span class="text-sm font-medium text-foreground">
+                        {{ selectedIds.length === 1 ? 'transaction selected' : 'transactions selected' }}
+                    </span>
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <button
+                        type="button"
+                        @click="clearSelection"
+                        class="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-card px-3.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                    >
+                        Clear Selection
+                    </button>
+                    <button
+                        type="button"
+                        @click="confirmBulkDelete"
+                        :disabled="isBulkDeleting"
+                        class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-destructive px-3.5 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                        </svg>
+                        <span>Delete Selected</span>
+                    </button>
+                </div>
+            </div>
+
             <!-- Transactions Table -->
             <div class="glass-card overflow-hidden animate-slide-up relative z-10" style="animation-delay: 0.1s">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm whitespace-nowrap">
                         <thead class="bg-muted/30 text-muted-foreground border-b border-border">
                             <tr>
+                                <th class="w-12 px-4 py-4">
+                                    <input
+                                        type="checkbox"
+                                        :checked="allSelected"
+                                        :indeterminate.prop="isIndeterminate"
+                                        @change="toggleSelectAll"
+                                        aria-label="Select all transactions on this page"
+                                        class="h-4 w-4 rounded border-border bg-input text-primary focus:ring-primary/30 focus:ring-offset-background transition-colors duration-200 cursor-pointer"
+                                    />
+                                </th>
                                 <th 
                                     @click="toggleSort('name')" 
                                     class="px-6 py-4 font-semibold cursor-pointer hover:text-foreground transition-colors group select-none"
@@ -286,7 +393,19 @@ const categoryOptions = computed(() => {
                             </tr>
                         </thead>
                         <tbody v-if="transactions.data.length > 0" class="divide-y divide-border">
-                            <tr v-for="tx in transactions.data" :key="tx.id" class="hover:bg-muted/20 transition-colors">
+                            <tr
+                                v-for="tx in transactions.data"
+                                :key="tx.id"
+                                :class="['hover:bg-muted/20 transition-colors', selectedIds.includes(tx.id) ? 'bg-primary/5' : '']"
+                            >
+                                <td class="w-12 px-4 py-4">
+                                    <Checkbox
+                                        v-model:checked="selectedIds"
+                                        :value="tx.id"
+                                        :aria-label="`Select transaction ${tx.title}`"
+                                        class="cursor-pointer"
+                                    />
+                                </td>
                                 <td class="px-6 py-4">
                                     <div class="flex items-center gap-2">
                                         <span class="font-medium text-foreground">{{ tx.title }}</span>
@@ -343,7 +462,7 @@ const categoryOptions = computed(() => {
                         </tbody>
                         <tbody v-else>
                             <tr>
-                                <td colspan="6" class="p-0">
+                                <td colspan="7" class="p-0">
                                     <EmptyState 
                                         title="No transactions found"
                                         description="Try adjusting your filters or add a new transaction."
@@ -408,6 +527,15 @@ const categoryOptions = computed(() => {
             confirm-button-text="Delete"
             @confirm="deleteTransaction"
             @close="showDeleteConfirm = false"
+        />
+
+        <ConfirmationModal
+            :show="showBulkDeleteConfirm"
+            title="Delete Selected Transactions"
+            :message="`Are you sure you want to delete ${selectedIds.length} selected ${selectedIds.length === 1 ? 'transaction' : 'transactions'}? This action cannot be undone.`"
+            confirm-button-text="Delete Selected"
+            @confirm="bulkDeleteTransactions"
+            @close="showBulkDeleteConfirm = false"
         />
     </AuthenticatedLayout>
 </template>

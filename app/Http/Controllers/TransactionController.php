@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\BulkDeleteTransactionsRequest;
 use App\Http\Requests\StoreTransactionRequest;
 use App\Http\Requests\UpdateTransactionRequest;
 use App\Models\Transaction;
@@ -59,5 +60,12 @@ class TransactionController extends Controller
         $this->service->deleteTransaction($transaction);
 
         return redirect()->back()->with('success', 'Transaction deleted successfully.');
+    }
+
+    public function bulkDestroy(BulkDeleteTransactionsRequest $request)
+    {
+        $deletedCount = $this->service->bulkDeleteTransactions($request->validated('ids'));
+
+        return redirect()->back()->with('success', "{$deletedCount} transaction(s) deleted successfully.");
     }
 }

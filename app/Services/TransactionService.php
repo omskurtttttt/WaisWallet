@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Transaction;
 use App\Models\User;
+use Carbon\Carbon;
+use Carbon\Exceptions\InvalidFormatException;
 
 class TransactionService
 {
@@ -39,12 +41,20 @@ class TransactionService
             $query->where('status', $filters['status']);
         }
 
-        // Date range filter
-        if (! empty($filters['date_from'])) {
-            $query->whereDate('transaction_date', '>=', $filters['date_from']);
-        }
-        if (! empty($filters['date_to'])) {
-            $query->whereDate('transaction_date', '<=', $filters['date_to']);
+        // Date range filter (timestamp bounds utilize the composite index on [user_id, transaction_date])
+        try {
+            $dateFrom = ! empty($filters['date_from']) ? Carbon::parse($filters['date_from'])->startOfDay() : null;
+            $dateTo = ! empty($filters['date_to']) ? Carbon::parse($filters['date_to'])->endOfDay() : null;
+
+            if ($dateFrom && $dateTo) {
+                $query->whereBetween('transaction_date', [$dateFrom, $dateTo]);
+            } elseif ($dateFrom) {
+                $query->where('transaction_date', '>=', $dateFrom);
+            } elseif ($dateTo) {
+                $query->where('transaction_date', '<=', $dateTo);
+            }
+        } catch (InvalidFormatException) {
+            // Ignore malformed date filter inputs gracefully
         }
 
         // Sorting
@@ -144,5 +154,12 @@ class TransactionService
     public function deleteTransaction(Transaction $transaction)
     {
         return $transaction->delete();
+    }
+
+    public function bulkDeleteTransactions(array $ids): int
+    {
+        return $this->user->transactions()
+            ->whereIn('id', array_unique($ids))
+            ->delete();
     }
 }
