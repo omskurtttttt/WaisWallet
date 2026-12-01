@@ -13,12 +13,13 @@ WaisWallet is a sleek, modern, and highly interactive personal finance managemen
 - **Card Wallet Preview**: Quick visual reference of active funding cards and their computed balances.
 - **Recent Activity**: Instant tabular view of the latest 5 transactions.
 
-### 💸 2. Transactions Manager
+### 💸 2. Transactions, Categories & Recurring Templates
 
-- **Full CRUD Support**: Securely create, view, update, and delete transaction logs.
-- **Server-Side Filters**: Search by title, type (Income/Expense), category, status, and custom date ranges with debounced requests.
+- **Full CRUD & Bulk Actions**: Securely create, view, update, soft-delete, and bulk-delete transaction logs using multi-select checkboxes and confirmation modals.
+- **Category Management**: Create, edit, and safely delete custom income/expense categories directly from the Transactions page (preventing deletion when linked to existing transactions, budgets, or recurring templates).
+- **Recurring Transactions**: Define automated recurring schedules processed daily via `php artisan recurring-transactions:process`.
+- **Server-Side Filters**: Search by title, type (Income/Expense), category, status, and index-optimized timestamp date ranges with debounced requests.
 - **Stable Pagination**: Sorted tables with URL parameter syncing for shareable/bookmarkable search states.
-- **Confirmation Modals**: Destructive deletes protected by micro-animated confirmation modals.
 
 ### 💳 3. Virtual Wallet
 
@@ -30,7 +31,7 @@ WaisWallet is a sleek, modern, and highly interactive personal finance managemen
 
 - **Financial Milestones**: Define targets (e.g., Emergency Fund, Car Downpayment) with goal amounts and target dates.
 - **Visual Progress**: Automatically computed percentages and visual progress bars.
-- **Fund Allocation**: Deposit or withdraw funds from goals to adjust current balances.
+- **Card-Linked Fund Allocation**: Deposit or withdraw funds from goals with optional payment card selection that automatically records corresponding expense/income transactions.
 - **Goal Status**: "Days left" badges (highlighted in red for goals ending in under 30 days) and automated completion states.
 
 ### 📊 5. Financial Analytics & Budgets
@@ -48,8 +49,14 @@ WaisWallet is a sleek, modern, and highly interactive personal finance managemen
 
 - **Dynamic Scopes**: Review financial performance toggling between specific months or full financial years.
 - **Trend Indicators**: Compare metrics against previous periods (last month/year) showing percentage growth/decrease.
-- **JSON Statement Export**: Fast backup data downloads.
+- **CSV & JSON Exports**: Download full transaction history statements as CSV (`?export=csv`) or summary snapshots as JSON.
 - **Print Layout**: Custom CSS print media rules to cleanly print statements or save them as PDFs.
+
+### ⚙️ 8. Profile, Preferences & Security
+
+- **Multi-Currency Support**: Choose preferred display currency (`PHP`, `USD`, `EUR`, `GBP`, `JPY`, `CAD`, `AUD`, `SGD`) and monthly spending limits in Profile Settings.
+- **Theme Persistence**: Light/dark mode preference synced across sessions.
+- **Authorization & Rate Limiting**: Policy guards across all user-owned resources (`TransactionPolicy`, `CardPolicy`, `GoalPolicy`, `CategoryPolicy`, `NotificationPolicy`, `RecurringTransactionPolicy`) and `throttle:financial-writes` / `throttle:auth` protection.
 
 ---
 
@@ -187,9 +194,9 @@ Visit the application at `http://localhost:8000` and sign in.
 
 ---
 
-## 🧪 Verification & Linting
+## 🧪 Verification, Linting & Production Readiness
 
-WaisWallet includes a robust suite of automated tests verifying dashboard controllers, analytics calculations, goal triggers, notifications, and permissions.
+WaisWallet includes an automated Pest test suite and GitHub Actions CI pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) verifying controllers, policies, analytics calculations, goal triggers, notifications, filters, and bulk operations.
 
 Run the test suite:
 
@@ -197,8 +204,21 @@ Run the test suite:
 php artisan test
 ```
 
-To optimize resources for production deployment:
+Check PHP code style with Laravel Pint:
+
+```bash
+vendor/bin/pint --test
+```
+
+Build production frontend assets:
 
 ```bash
 npm run build
 ```
+
+### Production Deployment Checklist
+
+- Set `APP_ENV=production` and `APP_DEBUG=false` in `.env`.
+- Run `php artisan migrate --force` and `php artisan optimize` (caches config, routes, events, and views).
+- Ensure Laravel's scheduler (`php artisan schedule:run` via cron every minute) is active so `recurring-transactions:process` runs daily.
+- Configure HTTPS / trusted proxies and keep `SESSION_ENCRYPT=true`.

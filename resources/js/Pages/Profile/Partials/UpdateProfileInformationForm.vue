@@ -30,7 +30,7 @@ const currencies = [
 const form = useForm({
     name: user.name,
     email: user.email,
-    monthly_spending_limit: user.monthly_spending_limit / 100,
+    monthly_spending_limit: (user.monthly_spending_limit ?? 0) / 100,
     currency: user.currency || 'PHP',
 });
 </script>

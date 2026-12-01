@@ -30,8 +30,15 @@ class ProfileController extends Controller
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        if (isset($data['monthly_spending_limit'])) {
-            $data['monthly_spending_limit'] = (int) round($data['monthly_spending_limit'] * 100);
+        if (array_key_exists('monthly_spending_limit', $data)) {
+            if ($data['monthly_spending_limit'] === null) {
+                unset($data['monthly_spending_limit']);
+            } else {
+                $data['monthly_spending_limit'] = (int) round($data['monthly_spending_limit'] * 100);
+            }
+        }
+        if (array_key_exists('currency', $data) && $data['currency'] === null) {
+            unset($data['currency']);
         }
 
         $request->user()->fill($data);

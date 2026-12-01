@@ -44,6 +44,7 @@ class HandleInertiaRequests extends Middleware
                     'email' => $request->user()->email,
                     'avatar' => $request->user()->avatar,
                     'currency' => $request->user()->currency,
+                    'monthly_spending_limit' => $request->user()->monthly_spending_limit,
                     'theme_preference' => $request->user()->theme_preference,
                 ] : null,
             ],

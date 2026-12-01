@@ -1,15 +1,20 @@
 <?php
 
 use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('profile page is displayed', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['monthly_spending_limit' => 250000]);
 
     $response = $this
         ->actingAs($user)
         ->get('/profile');
 
     $response->assertOk();
+    $response->assertInertia(fn (Assert $page) => $page
+        ->component('Profile/Edit')
+        ->where('auth.user.monthly_spending_limit', 250000)
+    );
 });
 
 test('profile information can be updated', function () {
@@ -66,6 +71,31 @@ test('user can update preferred currency', function () {
         ->assertRedirect('/profile');
 
     $this->assertSame('USD', $user->refresh()->currency);
+});
+
+test('profile update handles null optional fields without violating database constraints', function () {
+    $user = User::factory()->create([
+        'currency' => 'PHP',
+        'monthly_spending_limit' => 500000,
+    ]);
+
+    $response = $this
+        ->actingAs($user)
+        ->patch('/profile', [
+            'name' => 'Updated User',
+            'email' => $user->email,
+            'monthly_spending_limit' => null,
+            'currency' => null,
+        ]);
+
+    $response
+        ->assertSessionHasNoErrors()
+        ->assertRedirect('/profile');
+
+    $user->refresh();
+    $this->assertSame('Updated User', $user->name);
+    $this->assertSame('PHP', $user->currency);
+    $this->assertSame(500000, $user->monthly_spending_limit);
 });
 
 test('user can delete their account', function () {
